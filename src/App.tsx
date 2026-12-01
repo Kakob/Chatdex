@@ -29,6 +29,8 @@ import {
   LandscapePage,
 } from './pages';
 import { LandscapeLabPage } from './pages/LandscapeLabPage';
+import { AppOverridesPage } from './pages/AppOverridesPage';
+import { AppOverrideDemoPage } from './pages/AppOverrideDemoPage';
 
 export function App() {
   useSyncLifecycle();
@@ -36,6 +38,7 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/override-demo" element={<AppOverrideDemoPage />} />
         <Route element={<Layout />}>
           <Route path="search" element={<SearchPage />} />
           <Route path="timeline" element={<TimelinePage />} />
@@ -76,6 +79,7 @@ export function App() {
             <Route path="decisions/compare" element={<DecisionComparePage />} />
             <Route path="decisions/:objectId" element={<DecisionDetailPage />} />
             <Route path="prepare" element={<PrepareChangePage />} />
+            <Route path="overrides" element={<AppOverridesPage />} />
           </Route>
           <Route path="import" element={<ImportPage />} />
           <Route path="settings" element={<SettingsPage />} />

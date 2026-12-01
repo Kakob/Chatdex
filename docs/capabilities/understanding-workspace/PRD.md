@@ -353,6 +353,43 @@ High-volume review UX may eventually include:
 
 Do not require the complete review system in the first stage.
 
+### Manual overrides (implemented 2026-12-01)
+
+Current Understanding and each record's history provide a **Manual override**
+control. The user can replace a statement's title, optional detail, and lifecycle
+status with a required reason. Applying this control explicitly marks the
+effective version `edited`; the original origin and sources remain intact. It is
+a user-authored assertion, never proof supplied by old conversation or code
+evidence. Intents retain their separate Intent Trace workflow, and rejected
+records cannot be resurrected through this control.
+
+An active override retains the first baseline (wording, lifecycle, and review
+state), its reason, identity and timestamps. Updating the override does not
+replace that baseline. Clearing it restores the baseline exactly and keeps later
+AI proposals pending for deliberate review. Baseline-pending records return to
+pending review after clearing; absent details are removed rather than retained.
+
+Every set, update, and clear appends a user-origin event carrying before/after
+snapshots. The ordinary object fields hold the effective values so project
+views, chats, and exports agree. Exports and concept support labels identify
+manual values as user assertions and identify source links as historical.
+
+AI reconciliation may continue proposing changes. While an override is active,
+wording and lifecycle proposals cannot be applied, ordinary edits cannot replace
+it, and recreating a record under the same id cannot erase it. Rejection and
+status-neutral support review remain available. The editor detects stale record
+versions and asks the user to reload before changing or clearing them.
+
+The all-records list and project Overrides page keep resolved and superseded
+records reachable. A `?override=<objectId>` link opens the history editor only
+when the record belongs to the current project.
+History may follow supersession links into another project, but override controls
+remain scoped to the parent workspace; editing requires opening that record's
+own project. Decision-detail routes likewise reject objects from another project.
+These optional object/event payloads follow the existing ciphertext-only sync path; no new server plaintext
+store or model call is involved. Sync still uses its existing last-write-wins
+semantics, so mixed versions of Chatdex are not an immutable override lock.
+
 ---
 
 ## 12. Current Understanding workspace panel

@@ -18,6 +18,7 @@ import {
   renderPreparedChangeMarkdown,
 } from './export';
 import type { UnderstandingProject } from '../../types/understanding';
+import { setUnderstandingOverride } from '../db/understanding';
 
 beforeEach(async () => {
   await clearAllData();
@@ -148,6 +149,26 @@ describe('Prepared Change', () => {
     expect(json.project.name).toBe('Slop Connoisseur');
     expect(json.understanding[0].id).toBe(point.id);
     expect(json.state).toBe('ready');
+  });
+
+  it('exports a manual choice with its retained original and explicit evidence scope', async () => {
+    const { project, point } = await fixture();
+    await setUnderstandingOverride(point.id, {
+      title: 'Use one judging panel for this experiment', status: 'current',
+      reason: 'Compare both judging approaches before choosing.',
+    });
+    const change = await createPreparedChange({ projectId: project.id, title: 'Judging experiment', understandingPointIds: [point.id] });
+    const context = await loadPreparedChangeExportContext(change);
+    const markdown = renderPreparedChangeMarkdown(context);
+    expect(markdown).toContain('Manual override — user-authored');
+    expect(markdown).toContain('does not verify this replacement');
+    expect(markdown).toContain('Original statement: Contestant-specific judging makes taste plural');
+    expect(markdown).toContain('Use one judging panel for this experiment');
+    const json = JSON.parse(renderPreparedChangeJson(context));
+    expect(json.understanding[0]).toMatchObject({
+      provenance: 'user-authored-override', evidenceScope: 'retained-original-statement',
+      manualOverride: { reason: 'Compare both judging approaches before choosing.', baseline: { title: point.title } },
+    });
   });
 
   it('can start from a stated intent with no accepted understanding (SPEC-change-workspace D7)', async () => {

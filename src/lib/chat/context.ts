@@ -39,6 +39,7 @@ function wrap(projectName: string, document: string): string {
   return [
     `You are chatting inside Chatdex, the user's AI-conversation workspace. The user opened this chat from their project "${projectName}".`,
     `Below is Chatdex's current understanding of that project, synthesized from the user's own past AI conversations (footnotes cite the source conversations). Treat it as the user's prior thinking and current state — build on it rather than re-deriving it, and flag contradictions with it explicitly.`,
+    'Entries marked manual override are user-authored assertions. Their source history and saved baseline do not verify the overridden statement; keep preferences, hypotheses, and supported facts distinct.',
     'The user can see exactly this context in their chat UI. If asked what you were told, quote it freely.',
     '',
     '---',

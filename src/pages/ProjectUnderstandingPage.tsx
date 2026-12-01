@@ -1,6 +1,6 @@
 import { FromWorkspaceLine } from '../components/prepare/FromWorkspaceLine';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Compass,
@@ -36,7 +36,7 @@ import { LivingDocumentView } from '../components/understanding/LivingDocumentVi
 import { ProjectMapView } from '../components/understanding/ProjectMapView';
 import { loadProjectMap, type ProjectMap } from '../lib/understanding/map';
 import { buildDisclosure, type DisclosureSummary } from '../lib/understanding/runDiscovery';
-import { setObjectReviewState, setEventReviewState } from '../lib/db/understanding';
+import { setObjectReviewState, setEventReviewState, getObjectsForProject } from '../lib/db/understanding';
 import { listReadyProviders, getProviderInfo, getProviderAuthMode } from '../lib/providers';
 import type { AuthMode, LLMProviderId } from '../lib/providers';
 import { DisclosureModal } from '../components/understanding/DisclosureModal';
@@ -45,7 +45,7 @@ import { HistoryDrawer } from '../components/understanding/HistoryDrawer';
 import { ReviewButtons } from '../components/understanding/ReviewButtons';
 import { useToastStore } from '../stores/toastStore';
 import type { StoredConversation } from '../types';
-import type { ReviewState } from '../types/understanding';
+import type { ReviewState, UnderstandingObject } from '../types/understanding';
 
 /** Route id for the bucket of objects with no project (projectId null). */
 export const UNASSIGNED_ROUTE_ID = 'unassigned';
@@ -98,6 +98,7 @@ function ObjectCard({
               </span>
             )}
             <h3 className="text-sm font-medium text-gray-900 dark:text-white">{object.title}</h3>
+            {object.manualOverride && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">Manual override · user-authored</span>}
             {object.origin === 'ai' && object.reviewState === 'pending' && (
               <span
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 text-xs rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-300"
@@ -110,7 +111,11 @@ function ObjectCard({
           {object.body && (
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{object.body}</p>
           )}
+          {object.manualOverride && <p className="mt-2 text-xs text-gray-500">Source history below does not verify this override.</p>}
           <EvidenceLinks evidence={item.evidence} />
+          <button type="button" onClick={(event) => { event.stopPropagation(); onOpenHistory(object.id); }} className="mt-2 text-xs text-violet-600 hover:underline dark:text-violet-400">
+            {object.manualOverride ? 'Manage override' : 'History & override'}
+          </button>
           <FromWorkspaceLine object={object} />
         </div>
         {object.reviewState === 'pending' && (
@@ -244,11 +249,13 @@ export function ProjectUnderstandingPage({
   workspaceMode?: boolean;
 }) {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   // `/projects/unassigned` is its own route with no `:id` param.
   const projectId = id === undefined || id === UNASSIGNED_ROUTE_ID ? null : id;
   const addToast = useToastStore((s) => s.addToast);
 
   const [data, setData] = useState<ProjectUnderstanding | null | undefined>(undefined);
+  const [allObjects, setAllObjects] = useState<UnderstandingObject[]>([]);
   const [view, setView] = useState<'panel' | 'document' | 'map'>('panel');
   const [map, setMap] = useState<ProjectMap | null>(null);
   const [providers, setProviders] = useState<LLMProviderId[]>([]);
@@ -264,11 +271,12 @@ export function ProjectUnderstandingPage({
   const [selectedPointIds, setSelectedPointIds] = useState<Set<string>>(new Set());
 
   const load = useCallback(() => {
-    return Promise.all([loadProjectUnderstanding(projectId), listReadyProviders()]).then(
-      ([loaded, configured]) => {
+    return Promise.all([loadProjectUnderstanding(projectId), listReadyProviders(), getObjectsForProject(projectId)]).then(
+      ([loaded, configured, objects]) => {
         setData(loaded);
         setProviders(configured);
         setProvider((prev) => prev ?? configured[0] ?? null);
+        setAllObjects(objects.filter((object) => object.type !== 'intent' && object.reviewState !== 'rejected'));
       }
     );
   }, [projectId]);
@@ -276,6 +284,14 @@ export function ProjectUnderstandingPage({
   useEffect(() => {
     void load();
   }, [load]);
+
+  const requestedOverrideId = searchParams.get('override');
+  useEffect(() => {
+    // A deep link must never expose a different project's record.
+    if (requestedOverrideId && allObjects.some((object) => object.id === requestedOverrideId && object.projectId === projectId)) {
+      setHistoryObjectId(requestedOverrideId);
+    }
+  }, [requestedOverrideId, allObjects, projectId]);
 
   // Map data loads lazily on first Map view; `data` in the deps refreshes it
   // after reviews (accept/reject changes chains and statuses).
@@ -291,15 +307,15 @@ export function ProjectUnderstandingPage({
   }, [view, projectId, data]);
 
   const handleObjectReview = async (objectId: string, state: ReviewState) => {
-    await setObjectReviewState(objectId, state);
-    await load();
+    try { await setObjectReviewState(objectId, state); await load(); }
+    catch (error) { addToast(error instanceof Error ? error.message : 'Could not review record', 'error'); }
   };
   const onObjectReview = (objectId: string, state: ReviewState) =>
     void handleObjectReview(objectId, state);
 
   const handleEventReview = async (eventId: string, state: 'accepted' | 'rejected') => {
-    await setEventReviewState(eventId, state);
-    await load();
+    try { await setEventReviewState(eventId, state); await load(); }
+    catch (error) { addToast(error instanceof Error ? error.message : 'Could not review proposal', 'error'); }
   };
   const onEventReview = (eventId: string, state: 'accepted' | 'rejected') =>
     void handleEventReview(eventId, state);
@@ -531,6 +547,19 @@ export function ProjectUnderstandingPage({
         </div>
       </div>
 
+      {allObjects.length > 0 && (
+        <details className="mb-5 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+          <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">All records & manual overrides ({allObjects.length})</summary>
+          <p className="mt-2 text-xs text-gray-500">Open any record to override or restore its wording and status, including resolved and superseded records.</p>
+          <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+            {allObjects.map((object) => <li key={object.id}><button type="button" onClick={() => setHistoryObjectId(object.id)} className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-800">
+              <span className="text-gray-800 dark:text-gray-200">{object.title}</span>{' '}
+              <span className="text-xs text-gray-500">{object.status}{object.manualOverride ? ' · manual override' : ''}</span>
+            </button></li>)}
+          </ul>
+        </details>
+      )}
+
       {view === 'document' ? (
         <LivingDocumentView
           markdown={documentMarkdown}
@@ -630,11 +659,16 @@ export function ProjectUnderstandingPage({
         </>
       )}
 
-      {historyObjectId && (
+      {historyObjectId && allObjects.some((object) => object.id === historyObjectId && object.projectId === projectId) && (
         <HistoryDrawer
           key={historyObjectId}
           objectId={historyObjectId}
-          onClose={() => setHistoryObjectId(null)}
+          projectId={projectId}
+          onChanged={load}
+          onClose={() => {
+            setHistoryObjectId(null);
+            if (requestedOverrideId) { const next = new URLSearchParams(searchParams); next.delete('override'); setSearchParams(next, { replace: true }); }
+          }}
         />
       )}
 

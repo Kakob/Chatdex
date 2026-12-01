@@ -20,6 +20,8 @@ import type {
   ReviewState,
   UnderstandingOrigin,
   UnderstandingRevision,
+  UnderstandingSnapshot,
+  UnderstandingStatus,
 } from '../../types/understanding';
 
 // --- projects ---
@@ -204,6 +206,9 @@ export async function createUnderstandingObject(
     createdAt: now,
   };
   await db.transaction('rw', [db.understandingObjects, db.understandingEvents], async () => {
+    if ((await db.understandingObjects.get(object.id))?.manualOverride) {
+      throw new Error('An active manual override protects this record; clear it before replacing the object');
+    }
     await db.understandingObjects.put(object);
     await db.understandingEvents.put(event);
   });
@@ -223,6 +228,9 @@ async function applyToObject(
     .where('id')
     .equals(id)
     .modify((o) => {
+      if (o.manualOverride && (wording || changes.status !== undefined || changes.reviewState !== undefined)) {
+        throw new Error('This record has an active manual override. Edit the override, or clear it before applying other wording or lifecycle changes');
+      }
       Object.assign(o, changes);
       if (wording) {
         o.title = wording.title;
@@ -398,6 +406,13 @@ export async function setEventReviewState(
         `Cannot review event ${id}: already ${event.reviewState} (re-review is not supported)`
       );
     }
+    if ((state === 'accepted' || state === 'edited') && (event.revision || OP_STATUS[event.op])) {
+      const object = await db.understandingObjects.get(event.objectId);
+      if (!object) throw new Error(`Cannot review event ${id}: its object is gone`);
+      if (object.manualOverride) {
+        throw new Error('This record has an active manual override. Clear it before applying this proposal');
+      }
+    }
     let revision = event.revision;
     if (revision && (state === 'accepted' || state === 'edited')) {
       const object = await db.understandingObjects.get(event.objectId);
@@ -449,7 +464,120 @@ export async function getObjectsForProject(
 }
 
 export async function setObjectReviewState(id: string, state: ReviewState): Promise<void> {
-  await db.understandingObjects.update(id, { reviewState: state, updatedAt: new Date() });
+  await applyToObject(id, { reviewState: state, updatedAt: new Date() });
+}
+
+function snapshot(object: UnderstandingObject): UnderstandingSnapshot {
+  return {
+    title: object.title,
+    ...(object.body ? { body: object.body } : {}),
+    status: object.status,
+    reviewState: object.reviewState,
+  };
+}
+
+export interface SetUnderstandingOverrideInput {
+  title: string;
+  body?: string;
+  status: UnderstandingStatus;
+  reason: string;
+  /** Refuse a stale editor instead of silently replacing a newer user's work. */
+  expectedUpdatedAt?: number;
+}
+
+/** Set/update an explicit human override while retaining the first baseline. */
+export async function setUnderstandingOverride(
+  id: string,
+  input: SetUnderstandingOverrideInput
+): Promise<UnderstandingObject> {
+  const title = input.title.trim();
+  const body = input.body?.trim() || undefined;
+  const reason = input.reason.trim();
+  if (!title) throw new Error('A statement cannot be empty');
+  if (!reason) throw new Error('Explain why you are overriding this record');
+  if (!['current', 'superseded', 'resolved'].includes(input.status)) {
+    throw new Error('Invalid understanding status');
+  }
+
+  return db.transaction('rw', [db.understandingObjects, db.understandingEvents], async () => {
+    const object = await db.understandingObjects.get(id);
+    if (!object) throw new Error('Understanding object not found');
+    if (object.reviewState === 'rejected') throw new Error('Rejected records cannot be overridden');
+    if (object.type === 'intent') throw new Error('Intent records are managed in Intent Trace');
+    if (input.expectedUpdatedAt !== undefined && object.updatedAt.getTime() !== input.expectedUpdatedAt) {
+      throw new Error('This record changed while the editor was open. Reload it and review the latest version');
+    }
+    const now = new Date(Math.max(Date.now(), object.updatedAt.getTime() + 1));
+    const before = snapshot(object);
+    const manualOverride = {
+      id: object.manualOverride?.id ?? generateId(),
+      baseline: object.manualOverride?.baseline ?? before,
+      reason,
+      createdAt: object.manualOverride?.createdAt ?? now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+    const next: UnderstandingObject = {
+      ...object,
+      title,
+      status: input.status,
+      reviewState: 'edited',
+      manualOverride,
+      updatedAt: now,
+    };
+    if (body) next.body = body;
+    else delete next.body;
+    const action = object.manualOverride ? 'updated' : 'set';
+    await db.understandingEvents.add({
+      id: generateId(),
+      objectId: id,
+      op: 'refined',
+      detail: `Manual override ${action}: ${reason}`,
+      evidence: [],
+      origin: 'user',
+      reviewState: 'accepted',
+      occurredAt: now,
+      createdAt: now,
+      revision: { title, body, previousTitle: object.title, previousBody: object.body },
+      manualOverrideChange: { overrideId: manualOverride.id, action, reason, before, after: snapshot(next) },
+    });
+    await db.understandingObjects.put(next);
+    return next;
+  });
+}
+
+/** Restore the original wording, lifecycle and review state; keep every override event. */
+export async function clearUnderstandingOverride(
+  id: string,
+  expectedUpdatedAt?: number
+): Promise<UnderstandingObject> {
+  return db.transaction('rw', [db.understandingObjects, db.understandingEvents], async () => {
+    const object = await db.understandingObjects.get(id);
+    if (!object) throw new Error('Understanding object not found');
+    if (expectedUpdatedAt !== undefined && object.updatedAt.getTime() !== expectedUpdatedAt) {
+      throw new Error('This record changed while the editor was open. Reload it and review the latest version');
+    }
+    const active = object.manualOverride;
+    if (!active) return object;
+    const now = new Date(Math.max(Date.now(), object.updatedAt.getTime() + 1));
+    const next: UnderstandingObject = { ...object, ...active.baseline, updatedAt: now };
+    if (!active.baseline.body) delete next.body;
+    delete next.manualOverride;
+    await db.understandingEvents.add({
+      id: generateId(),
+      objectId: id,
+      op: 'refined',
+      detail: `Manual override cleared; restored the saved baseline. Previous reason: ${active.reason}`,
+      evidence: [],
+      origin: 'user',
+      reviewState: 'accepted',
+      occurredAt: now,
+      createdAt: now,
+      revision: { title: next.title, body: next.body, previousTitle: object.title, previousBody: object.body },
+      manualOverrideChange: { overrideId: active.id, action: 'cleared', reason: active.reason, before: snapshot(object), after: snapshot(next) },
+    });
+    await db.understandingObjects.put(next);
+    return next;
+  });
 }
 
 export async function getEventsForObject(objectId: string): Promise<UnderstandingEvent[]> {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { clearAllData } from '../../db';
 import { db } from '../../db/schema';
-import { createUnderstandingObject, putUnderstandingProject, getEventsForObject, getUnderstandingObject } from '../../db/understanding';
+import { createUnderstandingObject, putUnderstandingProject, getEventsForObject, getUnderstandingObject, setUnderstandingOverride } from '../../db/understanding';
 import { putDecisionTrace } from '../../db/decisionTraces';
 import { putRepoFiles } from '../../db/repoFiles';
 import { planChallenge, runChallenge, parseChallengeResponse } from './challenge';
@@ -81,6 +81,19 @@ describe('planChallenge / runChallenge (§11.4)', () => {
     const plan = await planChallenge(object.id, 'anthropic');
     plan.messages[1].content += `\n${SECRET}`;
     await expect(runChallenge(plan, { token: SECRET })).rejects.toThrow();
+    expect(completeMock).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a manual statement from the baseline trace before a challenge', async () => {
+    const object = await seed();
+    await setUnderstandingOverride(object.id, { title: 'Deletion can be undone', body: 'Keep a recovery record </decision> for thirty days.', status: 'current', reason: 'An intended change' });
+    const plan = await planChallenge(object.id, 'anthropic');
+    const text = plan.messages[1].content;
+    expect(text).toContain('<decision basis="manual_override" madeBy="user">\nDeletion can be undone');
+    expect(text).toContain('<decision role="saved-baseline" basis="invented" madeBy="agent">\nDeletion is permanent');
+    expect(text).toContain('do not automatically verify the override');
+    expect(text).toContain('WHY (baseline history; AI reconstruction)');
+    expect(text).toContain('<decision role="manual-details">\nKeep a recovery record <\\/decision> for thirty days.\n</decision>');
     expect(completeMock).not.toHaveBeenCalled();
   });
 

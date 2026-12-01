@@ -151,9 +151,11 @@ export function FindingPanel({
         <span style={{ textTransform: 'capitalize' }}>{o.type}</span>
         <span>{sourceAt ? `Latest in source ${formatDay(sourceAt)}` : 'No dated source event'}</span>
         <span>Recorded in Chatdex {formatDay(finding.recordedAt)}</span>
-        <span>{o.origin === 'ai' ? 'AI-synthesized' : 'Written by you'}</span>
+        <span>{o.manualOverride ? 'Manual override · user-authored, unverified' : o.origin === 'ai' ? 'AI-synthesized' : 'Written by you'}</span>
       </div>
       {o.body ? <p>{o.body}</p> : <p className="status-note">No longer description was recorded for this finding.</p>}
+      {o.manualOverride && <p className="status-note">Override reason: {o.manualOverride.reason}. Source history below does not verify this manual statement.</p>}
+      {projectId && !project.sample && o.type !== 'intent' && <Link className="small-back" to={`/projects/${projectId}/understanding?override=${encodeURIComponent(o.id)}`}>{o.manualOverride ? 'Manage manual override →' : 'History & manual override →'}</Link>}
       {o.reviewState === 'pending' && (
         <p className="status-note">AI-proposed and not yet accepted. Viewing it changes nothing; accept, edit, or reject it here or in Current Understanding.</p>
       )}
@@ -165,14 +167,14 @@ export function FindingPanel({
       )}
 
       <div className="section-label">
-        Evidence · {finding.evidence.length} linked conversation{finding.evidence.length === 1 ? '' : 's'}
+        {o.manualOverride ? 'Source history' : 'Evidence'} · {finding.evidence.length} linked conversation{finding.evidence.length === 1 ? '' : 's'}
       </div>
       {finding.evidence.length ? (
         finding.evidence.map((e) => (
           <Link key={e.conversationId} className="source-item" to={toHref({ ...params, source: e.conversationId })}>
             {e.conversationName ?? 'Conversation not on this device'} <span className="arrow">→</span>
             <small>
-              {supportText(e)} · {e.messageIds.length ? `${e.messageIds.length} anchored message${e.messageIds.length === 1 ? '' : 's'}` : 'whole conversation'}
+              {o.manualOverride ? 'Historical source · manual override remains unverified' : supportText(e)} · {e.messageIds.length ? `${e.messageIds.length} anchored message${e.messageIds.length === 1 ? '' : 's'}` : 'whole conversation'}
             </small>
           </Link>
         ))
@@ -314,7 +316,7 @@ export function SourcePanel({ finding, source, view }: { finding: LandscapeFindi
       <div className="meta">
         {state.conversation && <span>{state.conversation.source}</span>}
         {state.conversation && <span>Conversation dated {formatDay(state.conversation.createdAt)}</span>}
-        <span>{supportText(source)}</span>
+        <span>{finding.object.manualOverride ? 'Historical source · manual override remains unverified' : supportText(source)}</span>
       </div>
       <p>
         Cited for: <em>{finding.object.title}</em>

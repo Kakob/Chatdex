@@ -22,6 +22,8 @@ export interface MapNode {
   type: string;
   status: UnderstandingStatus;
   reviewState: ReviewState;
+  /** Effective wording is a user assertion held over the saved baseline. */
+  manualOverride?: boolean;
   /** Earliest non-rejected event moment (source timeline); createdAt fallback. */
   firstSeenAt: Date;
   /** Lane index, 0 = top. */
@@ -159,6 +161,7 @@ export function assembleProjectMap(
         type: object.type,
         status: object.status,
         reviewState: object.reviewState,
+        ...(object.manualOverride ? { manualOverride: true } : {}),
         firstSeenAt: firstSeenAt.get(id)!,
         row,
         col,

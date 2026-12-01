@@ -48,7 +48,7 @@ function MapNodeRect({
     >
       <title>{`${node.title} — ${node.type}, ${node.status}${
         node.reviewState === 'pending' ? ', pending review' : ''
-      }. Click for history.`}</title>
+      }${node.manualOverride ? ', manual override — user-authored' : ''}. Click for history.`}</title>
       <rect
         x={x}
         y={y}
@@ -67,7 +67,7 @@ function MapNodeRect({
         {truncate(node.title, 24)}
       </text>
       <text x={x + 10} y={y + 36} className="text-[10px] fill-gray-400">
-        {truncate(node.type, 12)} · {node.firstSeenAt.toLocaleDateString()}
+        {node.manualOverride ? 'Manual override · user-authored' : `${truncate(node.type, 12)} · ${node.firstSeenAt.toLocaleDateString()}`}
       </text>
     </g>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, History, Loader2, Sparkles, X } from 'lucide-react';
 import {
   loadObjectHistory,
@@ -8,6 +9,7 @@ import {
 } from '../../lib/understanding/history';
 import { OP_LABEL } from '../../lib/understanding/livingDocument';
 import { EvidenceLinks } from './EvidenceLinks';
+import { UnderstandingOverrideEditor } from './UnderstandingOverrideEditor';
 import type { UnderstandingStatus } from '../../types/understanding';
 
 const STATUS_STYLE: Record<UnderstandingStatus, string> = {
@@ -72,7 +74,7 @@ function EventRow({ row }: { row: HistoryEvent }) {
           {event.occurredAt.toLocaleDateString()}
         </span>
         <span className="px-1.5 py-0.5 text-xs rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
-          {OP_LABEL[event.op] ?? event.op}
+          {event.manualOverrideChange ? `Manual override ${event.manualOverrideChange.action}` : OP_LABEL[event.op] ?? event.op}
         </span>
         {event.origin === 'ai' && (
           <span title="AI-proposed" className="text-gray-400">
@@ -92,6 +94,15 @@ function EventRow({ row }: { row: HistoryEvent }) {
       {event.detail && (
         <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{event.detail}</p>
       )}
+      {event.manualOverrideChange && (
+        <details className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          <summary className="cursor-pointer">Before and after</summary>
+          <p className="mt-1 whitespace-pre-wrap"><strong>Before:</strong> {event.manualOverrideChange.before.title} ({event.manualOverrideChange.before.status})</p>
+          {event.manualOverrideChange.before.body && <p className="whitespace-pre-wrap">{event.manualOverrideChange.before.body}</p>}
+          <p className="mt-1 whitespace-pre-wrap"><strong>After:</strong> {event.manualOverrideChange.after.title} ({event.manualOverrideChange.after.status})</p>
+          {event.manualOverrideChange.after.body && <p className="whitespace-pre-wrap">{event.manualOverrideChange.after.body}</p>}
+        </details>
+      )}
       {row.supersededByTitle && (
         <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
           → Replaced by: <span className="font-medium">{row.supersededByTitle}</span>
@@ -109,12 +120,19 @@ function EventRow({ row }: { row: HistoryEvent }) {
  */
 export function HistoryDrawer({
   objectId,
+  projectId,
   onClose,
+  onChanged,
 }: {
   objectId: string;
+  /** The parent workspace owns editing; cross-project chain navigation stays read-only. */
+  projectId: string | null;
   onClose: () => void;
+  onChanged?: () => Promise<void>;
 }) {
-  const [currentId, setCurrentId] = useState(objectId);
+  const [selection, setSelection] = useState({ rootId: objectId, currentId: objectId });
+  const currentId = selection.rootId === objectId ? selection.currentId : objectId;
+  const navigate = (id: string) => setSelection({ rootId: objectId, currentId: id });
   const [loaded, setLoaded] = useState<{ id: string; history: ObjectHistory | null } | null>(
     null
   );
@@ -132,6 +150,12 @@ export function HistoryDrawer({
   // Loading whenever the loaded snapshot doesn't match the target object yet.
   const history = loaded?.id === currentId ? loaded.history : undefined;
 
+  const refresh = async () => {
+    const refreshedHistory = await loadObjectHistory(currentId);
+    await onChanged?.();
+    setLoaded({ id: currentId, history: refreshedHistory });
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -143,7 +167,7 @@ export function HistoryDrawer({
   return (
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className="absolute inset-y-0 right-0 w-full max-w-lg bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 shadow-xl overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label="Understanding history and overrides" className="absolute inset-y-0 right-0 w-full max-w-lg bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-800 shadow-xl overflow-y-auto">
         <div className="sticky top-0 z-10 flex items-center justify-between px-5 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
           <span className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 dark:text-gray-400">
             <History size={14} />
@@ -192,19 +216,36 @@ export function HistoryDrawer({
                 </p>
               )}
 
+              {history.object.projectId === projectId ? (
+                <UnderstandingOverrideEditor
+                  key={`${history.object.id}:${history.object.updatedAt.getTime()}`}
+                  object={history.object}
+                  onChanged={refresh}
+                />
+              ) : (
+                <div className="mt-5 rounded-lg border border-gray-200 p-3 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
+                  <p>This record belongs to another project. Its history is read-only here.</p>
+                  <Link
+                    to={`${history.object.projectId === null ? '/projects/unassigned' : `/projects/${encodeURIComponent(history.object.projectId)}/understanding`}?override=${encodeURIComponent(history.object.id)}`}
+                    onClick={onClose}
+                    className="mt-2 inline-block text-violet-600 hover:underline dark:text-violet-400"
+                  >Open this record in its project</Link>
+                </div>
+              )}
+
               {(history.replaces.length > 0 || history.replacedBy.length > 0) && (
                 <div className="mt-4 space-y-2">
                   <ChainRow
                     label="Replaces:"
                     icon={<ArrowLeft size={12} />}
                     entries={history.replaces}
-                    onNavigate={setCurrentId}
+                    onNavigate={navigate}
                   />
                   <ChainRow
                     label="Replaced by:"
                     icon={<ArrowRight size={12} />}
                     entries={history.replacedBy}
-                    onNavigate={setCurrentId}
+                    onNavigate={navigate}
                   />
                 </div>
               )}

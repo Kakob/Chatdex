@@ -62,7 +62,7 @@ export function DecisionDetailPage() {
   const fetchDetail = useCallback(async (): Promise<Loaded | null> => {
     if (!projectId || !objectId) return null;
     const [project, object] = await Promise.all([getUnderstandingProject(projectId), getUnderstandingObject(objectId)]);
-    if (!project || !object || object.type !== 'decision') return null;
+    if (!project || !object || object.type !== 'decision' || object.projectId !== projectId) return null;
     const [events, traces] = await Promise.all([getEventsForObject(objectId), listDecisionTracesForDecision(objectId)]);
     const latest = traces[0];
     const meta = readDecisionMeta(object);
@@ -148,7 +148,7 @@ export function DecisionDetailPage() {
     setOpenFile({ ev, text: window.text });
   };
 
-  if (data === undefined) {
+  if (data === undefined || (data && (data.project.id !== projectId || data.object.id !== objectId))) {
     return (
       <div className="flex justify-center py-16">
         <Loader2 className="animate-spin text-gray-400" size={24} />
@@ -171,6 +171,7 @@ export function DecisionDetailPage() {
 
       <section>
         <div className="flex flex-wrap items-center gap-2">
+          {object.manualOverride && <><span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">Manual override · user-authored</span><span className="text-xs text-gray-500">Baseline classification:</span></>}
           <BasisBadge basis={meta.basis} />
           <MadeByChip madeBy={meta.madeBy} />
           {meta.unsupportedAutonomous && <UnsupportedBadge />}
@@ -180,12 +181,13 @@ export function DecisionDetailPage() {
           {meta.firstStepIndex !== undefined && <span className="text-xs text-gray-400">step {meta.firstStepIndex}</span>}
         </div>
         <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">{object.title}</h1>
-        <p className="mt-1 text-xs text-gray-400">{BASIS_HELP[meta.basis]}</p>
+        <p className="mt-1 text-xs text-gray-400">{object.manualOverride ? 'Classification, trace, and source links describe the saved baseline. The active override is a user assertion awaiting its own verification.' : BASIS_HELP[meta.basis]}</p>
+        {object.manualOverride && <p className="mt-2 text-sm text-violet-700 dark:text-violet-300">Override reason: {object.manualOverride.reason}</p>}
         <p className="mt-2 text-xs text-gray-500">Accept marks the object accepted in project understanding; Reject excludes it from the decision list while retaining its records. Neither records a separate endorsement for future work or reviews pending events.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="decision-actions">
           {pending && <ReviewButtons onReview={(state) => void handleReview(state)} />}
           <button type="button" onClick={() => setHistoryOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2.5 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800">
-            <History size={14} /> History
+            <History size={14} /> History & override
           </button>
           {latest && (
             <button
@@ -245,9 +247,15 @@ export function DecisionDetailPage() {
         </p>
       )}
 
-      <Section title="Why" subtitle={latest ? 'AI reconstruction — check the evidence below' : undefined}>
-        <p className="text-sm text-gray-800 dark:text-gray-200">{latest?.why ?? object.body ?? 'No rationale recorded.'}</p>
+      <Section title={object.manualOverride ? 'Override details' : 'Why'} subtitle={object.manualOverride ? 'Written by you' : latest ? 'AI reconstruction — check the evidence below' : undefined}>
+        <p className="text-sm text-gray-800 dark:text-gray-200">{object.manualOverride ? object.body ?? object.manualOverride.reason : latest?.why ?? object.body ?? 'No rationale recorded.'}</p>
       </Section>
+
+      {object.manualOverride && <Section title="Saved baseline" subtitle="Historical record; source evidence below does not verify the override">
+        <p className="text-sm text-gray-800 dark:text-gray-200">{object.manualOverride.baseline.title}</p>
+        {object.manualOverride.baseline.body && <p className="mt-1 text-sm text-gray-500">{object.manualOverride.baseline.body}</p>}
+        {latest?.why && <p className="mt-2 text-sm text-gray-500">Historical AI rationale: {latest.why}</p>}
+      </Section>}
 
       {latest && (
         <>
@@ -271,7 +279,7 @@ export function DecisionDetailPage() {
             <AssumptionList assumptions={latest.assumptions} conversationNames={conversationNames} repoKey={latest.repoKey} sha={latest.sha} delegatedConversationIds={delegatedConversationIds} />
           </Section>
 
-          <Section title="Implemented by" subtitle={latest.repoKey && latest.sha ? `${latest.repoKey.replace(/^gh:/, '')}@${latest.sha.slice(0, 7)}` : 'No repository snapshot was bound for this run'}>
+          <Section title={object.manualOverride ? 'Baseline code references' : 'Implemented by'} subtitle={latest.repoKey && latest.sha ? `${latest.repoKey.replace(/^gh:/, '')}@${latest.sha.slice(0, 7)}` : 'No repository snapshot was bound for this run'}>
             {anchors.length === 0 && latest.implEvidence.length === 0 ? (
               <p className="text-sm text-gray-500 dark:text-gray-400">No edits or code were linked to this decision.</p>
             ) : (
@@ -372,7 +380,7 @@ export function DecisionDetailPage() {
           onCancel={() => setPendingChallenge(null)}
         />
       )}
-      {historyOpen && <HistoryDrawer objectId={object.id} onClose={() => setHistoryOpen(false)} />}
+      {historyOpen && <HistoryDrawer objectId={object.id} projectId={projectId} onClose={() => setHistoryOpen(false)} onChanged={async () => setData(await fetchDetail())} />}
     </div>
   );
 }

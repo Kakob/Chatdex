@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { clearAllData } from '../../db';
 import { db } from '../../db/schema';
-import { createUnderstandingObject, putUnderstandingProject, setObjectReviewState } from '../../db/understanding';
+import { createUnderstandingObject, putUnderstandingProject, setObjectReviewState, setUnderstandingOverride } from '../../db/understanding';
 import { putDecisionTrace } from '../../db/decisionTraces';
 import { createReplacementWorkspace, findReplacementWorkspace } from './replacement';
 import { toMetaRecord } from './meta';
@@ -86,5 +86,17 @@ describe('createReplacementWorkspace (§11.3)', () => {
   it('rejects non-decisions', async () => {
     const other = await createUnderstandingObject({ projectId: 'p1', type: 'idea', title: 'x', origin: 'user', evidence: [], occurredAt: now });
     await expect(createReplacementWorkspace('p1', other.id)).rejects.toThrow(/Decision not found/);
+  });
+
+  it('carries a manual assertion without assigning its baseline rationale or constraints to the replacement', async () => {
+    const object = await seedDecision('accepted');
+    await setUnderstandingOverride(object.id, { title: 'Deletion offers undo', body: 'Keep a recovery record', status: 'current', reason: 'My revised design' });
+    const change = await createReplacementWorkspace('p1', object.id);
+    expect(change.intent?.currentBehavior).toBe('Manual override (user assertion): Deletion offers undo — Keep a recovery record');
+    expect(change.intent?.whyItMatters).toContain('Override reason: My revised design');
+    expect(change.intent?.whyItMatters).toContain('verify the override independently');
+    expect(change.constraints).toEqual([]);
+    expect(change.openImplementationChoices).toContain('Review baseline assumption for the override: Conversations survive');
+    expect(JSON.stringify(change.evidence)).toContain('Saved baseline: Deletion is permanent with no audit record');
   });
 });

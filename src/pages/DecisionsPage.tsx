@@ -426,7 +426,7 @@ export function DecisionsPage() {
           onCancel={() => setPending(null)}
         />
       )}
-      {historyObjectId && <HistoryDrawer objectId={historyObjectId} onClose={() => setHistoryObjectId(null)} />}
+      {historyObjectId && <HistoryDrawer objectId={historyObjectId} projectId={projectId ?? null} onClose={() => setHistoryObjectId(null)} onChanged={load} />}
     </div>
   );
 }

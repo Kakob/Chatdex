@@ -284,6 +284,9 @@ export function StatementControls({ finding, onChanged }: { finding: LandscapeFi
     setBody(o.body ?? '');
     setEditing(true);
   };
+  if (o.manualOverride) {
+    return <div className="edit-row statement-actions"><Link className="mini-button" to={`/projects/${o.projectId ?? 'unassigned'}/understanding?override=${encodeURIComponent(o.id)}`}>Manage manual override</Link></div>;
+  }
   if (editing) {
     const save = async () => {
       const ok = pending
