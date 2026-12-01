@@ -56,6 +56,12 @@ export function renderPreparedChangeMarkdown({
       'Current understanding',
       orderedUnderstanding.flatMap((point) => [
         `- **${point.type}: ${point.title}**${point.body ? ` — ${point.body}` : ''}`,
+        ...(point.manualOverride ? [
+          '  - **Manual override — user-authored.** Source evidence below refers to the retained original; it does not verify this replacement.',
+          `  - Reason: ${point.manualOverride.reason}`,
+          `  - Original statement: ${point.manualOverride.baseline.title}${point.manualOverride.baseline.body ? ` — ${point.manualOverride.baseline.body}` : ''}`,
+          `  - Original status: ${point.manualOverride.baseline.status}; effective status: ${point.status}`,
+        ] : []),
         ...change.evidenceRefs
           .filter((ref) => ref.understandingPointId === point.id)
           .map(
@@ -105,6 +111,11 @@ export function renderPreparedChangeJson(context: PreparedChangeExportContext): 
           body: point.body,
           status: point.status,
           reviewState: point.reviewState,
+          ...(point.manualOverride ? {
+            manualOverride: point.manualOverride,
+            provenance: 'user-authored-override',
+            evidenceScope: 'retained-original-statement',
+          } : {}),
         };
       }),
     },

@@ -204,6 +204,19 @@ describe('DecisionsPage', () => {
 });
 
 describe('DecisionDetailPage', () => {
+  it('does not expose decision actions under a different project route', async () => {
+    const { invented } = await seed();
+    const other = await createHumanProject({ name: 'Another project' });
+    const before = await getUnderstandingObject(invented.id);
+    renderAt(`/projects/${other.id}/decisions/${invented.id}`);
+    await screen.findByText('Decision not found');
+    expect(screen.queryByTestId('decision-detail')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'History & override' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(await getUnderstandingObject(invented.id)).toEqual(before);
+    expect(completeMock).not.toHaveBeenCalled();
+  });
+
   it('shows why, alternatives, assumptions with bases, implemented-by edits, and evidence links', async () => {
     const { project, invented } = await seed();
     renderAt(`/projects/${project.id}/decisions/${invented.id}`);

@@ -82,9 +82,18 @@ function cite(evidence: EvidenceLink[], footnotes: Footnotes): string {
 function renderItem(item: UnderstandingItem, footnotes: Footnotes): string[] {
   const { object } = item;
   const marker = object.reviewState === 'pending' ? ' *(pending review)*' : '';
-  const lines = [`- **${object.title}**${marker}${cite(item.evidence, footnotes)}`];
+  const overrideMarker = object.manualOverride ? ' *(manual override — user-authored)*' : '';
+  const lines = [`- **${object.title}**${marker}${overrideMarker}${object.manualOverride ? '' : cite(item.evidence, footnotes)}`];
   if (object.body) {
     lines.push(...object.body.split('\n').map((l) => `  ${l}`));
+  }
+  if (object.manualOverride) {
+    const { reason, baseline } = object.manualOverride;
+    lines.push(`  Override reason: ${reason.replace(/\n/g, ' ')}`);
+    lines.push(`  Saved baseline: ${baseline.title} (${baseline.status}; ${baseline.reviewState}).`);
+    if (baseline.body) lines.push(`  Baseline detail: ${baseline.body.replace(/\n/g, ' ')}`);
+    const citations = cite(item.evidence, footnotes);
+    if (citations) lines.push(`  Source history (not verification of the override): ${citations}`);
   }
   return lines;
 }

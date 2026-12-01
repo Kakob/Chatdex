@@ -54,6 +54,7 @@ export type SupportLevel = 'proposed' | 'historical' | 'reviewed-evidence' | 'co
  * means an accepted record cites a source — not that the claim is true.
  */
 export function supportOf(f: LandscapeFinding): { level: SupportLevel; label: string } {
+  if (f.object.manualOverride) return { level: 'unverified', label: 'Manual override · user-authored, unverified' };
   if (f.object.reviewState === 'pending') return { level: 'proposed', label: 'AI proposal · awaiting your review' };
   if (f.object.status !== 'current') return { level: 'historical', label: f.object.status === 'superseded' ? 'Superseded' : 'Resolved' };
   if (f.events.some((e) => (e.codeEvidence?.length ?? 0) > 0)) return { level: 'code-evidence', label: 'Code or test evidence attached' };
@@ -96,7 +97,11 @@ export interface ConceptChatContext {
 
 function statementLine(f: LandscapeFinding): string {
   const body = f.object.body ? ` — ${f.object.body.replace(/\s+/g, ' ').slice(0, 400)}` : '';
-  return `- [${f.object.type}] ${f.object.title}${body} (id: ${f.object.id}; ${supportOf(f).label.toLowerCase()})`;
+  const override = f.object.manualOverride;
+  const provenance = override
+    ? `\n  Override reason: ${override.reason.replace(/\s+/g, ' ').slice(0, 400)}\n  Saved baseline: ${override.baseline.title.replace(/\s+/g, ' ').slice(0, 400)} (${override.baseline.status}; ${override.baseline.reviewState}). Linked sources describe record history, not verification of the override.`
+    : '';
+  return `- [${f.object.type}] ${f.object.title}${body} (id: ${f.object.id}; ${supportOf(f).label.toLowerCase()})${provenance}`;
 }
 
 /**

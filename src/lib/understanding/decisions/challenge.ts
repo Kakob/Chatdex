@@ -50,8 +50,15 @@ export async function planChallenge(decisionObjectId: string, provider: LLMProvi
   const trace = (await listDecisionTracesForDecision(decisionObjectId))[0];
 
   const parts: string[] = [];
-  parts.push(`<decision basis="${meta.basis}" madeBy="${meta.madeBy}">\n${esc('decision', object.title)}\n</decision>`);
-  parts.push(`WHY (AI reconstruction)\n${esc('decision', trace?.why ?? object.body ?? '(none recorded)')}`);
+  const override = object.manualOverride;
+  parts.push(`<decision basis="${override ? 'manual_override' : meta.basis}" madeBy="${override ? 'user' : meta.madeBy}">\n${esc('decision', object.title)}\n</decision>`);
+  if (override) {
+    parts.push(`<decision role="override-reason">\n${esc('decision', override.reason)}\n</decision>`);
+    if (object.body) parts.push(`<decision role="manual-details">\n${esc('decision', object.body)}\n</decision>`);
+    parts.push(`<decision role="saved-baseline" basis="${meta.basis}" madeBy="${meta.madeBy}">\n${esc('decision', override.baseline.title)}\n</decision>`);
+    parts.push('The current statement is a manual user assertion. The rationale, assumptions, quotes, and code below describe its baseline history and do not automatically verify the override.');
+  }
+  parts.push(`WHY (${override ? 'baseline history; AI reconstruction' : 'AI reconstruction'})\n${esc('decision', trace?.why ?? (override ? override.baseline.body : object.body) ?? '(none recorded)')}`);
   if (trace?.assumptions.length) {
     parts.push(
       `ASSUMPTIONS\n${trace.assumptions

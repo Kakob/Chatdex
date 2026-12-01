@@ -10,7 +10,7 @@ vi.mock('../providers', async (importOriginal) => {
 import { complete } from '../providers';
 import { db } from '../db/schema';
 import { clearAllData } from '../db/index';
-import { createHumanProject, createUnderstandingObject, setEventReviewState, setObjectReviewState } from '../db/understanding';
+import { createHumanProject, createUnderstandingObject, setEventReviewState, setObjectReviewState, setUnderstandingOverride } from '../db/understanding';
 import { addConceptStatement, createRegion, setMembership } from '../db/landscape';
 import { createChat, appendChatMessage } from '../chat/chats';
 import { loadLandscape } from './load';
@@ -91,6 +91,19 @@ describe('concept context packet', () => {
     const byLabel = new Map([...groups].map(([sec, list]) => [sec.label, list.map((f) => f.object.title)]));
     expect(byLabel.get('Intended behavior')).toEqual(['Dragging a box zooms to the selected area']);
     expect(byLabel.get('Open questions')).toEqual(['Does box zoom conflict with the distance ruler?']);
+  });
+
+  it('labels manual wording as a user assertion even when its baseline has reviewed evidence', async () => {
+    const s = await atlas();
+    await setUnderstandingOverride(s.backed.id, { title: 'I want street-level zoom', status: 'current', reason: 'New design direction' });
+    const { landscape } = await loadLandscape();
+    expect(supportOf(landscape.findings.get(s.backed.id)!)).toEqual({ level: 'unverified', label: 'Manual override · user-authored, unverified' });
+    const ctx = buildConceptContext(landscape, s.p.id, s.drag.id)!;
+    expect(ctx.document).toContain('I want street-level zoom');
+    expect(ctx.document).toContain('manual override · user-authored, unverified');
+    expect(ctx.document).toContain('Override reason: New design direction');
+    expect(ctx.document).toContain('Saved baseline: Users zoom mostly to city level');
+    expect(ctx.document).toContain('not verification of the override');
   });
 });
 

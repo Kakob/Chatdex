@@ -93,15 +93,16 @@ export async function createReplacementWorkspace(projectId: string, decisionObje
   const trace = (await listDecisionTracesForDecision(decisionObjectId))[0];
   const accepted = object.status === 'current' && (object.reviewState === 'accepted' || object.reviewState === 'edited');
 
-  const why = trace?.why ?? object.body;
+  const override = object.manualOverride;
+  const why = override ? object.body : trace?.why ?? object.body;
   const change = await createPreparedChange({
     projectId,
     title: `Replace: ${object.title}`,
     understandingPointIds: accepted ? [decisionObjectId] : [],
     intent: {
-      currentBehavior: why ? `${object.title} — ${why}` : object.title,
+      currentBehavior: `${override ? 'Manual override (user assertion): ' : ''}${why ? `${object.title} — ${why}` : object.title}`,
       desiredBehavior: '',
-      whyItMatters: `${BASIS_LABEL[meta.basis]} decision made by ${MADE_BY_LABEL[meta.madeBy].toLowerCase()}${
+      whyItMatters: override ? `Override reason: ${override.reason}. Source and code evidence describe the saved baseline (${override.baseline.title}); verify the override independently.` : `${BASIS_LABEL[meta.basis]} decision made by ${MADE_BY_LABEL[meta.madeBy].toLowerCase()}${
         meta.unsupportedAutonomous ? '; unsupported autonomous — nothing in the record directed it' : ''
       }.`,
     },
@@ -109,9 +110,10 @@ export async function createReplacementWorkspace(projectId: string, decisionObje
   });
 
   const constraints = (trace?.assumptions ?? [])
-    .filter((a) => a.basis === 'specified' || a.basis === 'inherited')
+    .filter((a) => !override && (a.basis === 'specified' || a.basis === 'inherited'))
     .map((a) => `${a.statement} (${BASIS_LABEL[a.basis].toLowerCase()})`);
   const openChoices = [
+    ...(override ? (trace?.assumptions ?? []).filter((a) => a.basis === 'specified' || a.basis === 'inherited').map((a) => `Review baseline assumption for the override: ${a.statement}`) : []),
     ...(trace?.assumptions ?? []).filter((a) => a.basis !== 'specified' && a.basis !== 'inherited').map((a) => `${a.statement} (${BASIS_LABEL[a.basis].toLowerCase()} — revisit)`),
     ...(trace?.alternatives ?? []).map((a) => `Alternative: ${a.statement}${a.rejectedBecause ? ` (rejected: ${a.rejectedBecause})` : ''}`),
   ];
@@ -129,7 +131,7 @@ export async function createReplacementWorkspace(projectId: string, decisionObje
       : {}),
   });
   if (trace) {
-    const items = await evidenceFromTrace(trace, decisionObjectId, object.title);
+    const items = await evidenceFromTrace(trace, decisionObjectId, override ? `Saved baseline: ${override.baseline.title}` : object.title);
     if (items.length > 0) updated = await addEvidenceItems(change.id, items);
   }
   return updated;

@@ -336,7 +336,15 @@ Case-insensitive local search covers title, body, primary path, session name/ID,
 Rows show evidence-presence cues and review state. Selection never reviews a candidate. Arrow keys and Home/End select visible rows; Tab reaches the evidence pane; Escape returns to the selected visible row. On narrow screens the pane follows the list. Only the selected candidate's detail is rendered.
 
 ### 10.3 Detail
-The inline pane shows original statement, recorded quotes with source roles, AI explanation, expandable original classification/attribution, code evidence, alternatives/assumptions, provenance/warnings and review controls. Code hunks load read-only when expanded; missing anchors are labeled unavailable. Hunk previews are capped at 3,000 characters per side with links to full source. Original classifications remain available without rewriting records.
+The inline pane shows the effective statement, recorded quotes with source roles, AI explanation, expandable original classification/attribution, code evidence, alternatives/assumptions, provenance/warnings and review controls. Code hunks load read-only when expanded; missing anchors are labeled unavailable. Hunk previews are capped at 3,000 characters per side with links to full source. Original classifications remain available without rewriting records.
+
+**Manual overrides (2026-12-01):** History exposes the reversible control defined
+in [Understanding Workspace §11](../understanding-workspace/PRD.md#11-human-review).
+An active override is labeled user-authored and unverified in the list and detail;
+its details/reason and saved baseline are shown separately. Existing trace
+rationale, attribution, classification, and code links remain baseline history,
+never evidence that automatically establishes the new statement. Applying or
+clearing an override refreshes the list/detail immediately.
 
 The existing full-detail route retains cached-file context, edit links, lazy Blast radius, Challenge and Prepare replacement change. Investigation-promoted decisions are labeled as human adjudications; records without traces use existing source links. Accept/Reject update the object's review state and timestamp. Reject removes it from this list but retains records and traces. Neither action accepts pending events, creates a separate review-history event, or records an endorsement for future work. UI copy must state these effects.
 
@@ -374,8 +382,18 @@ interface BlastRadius {
 ### 11.3 Replacement change
 `WorkspaceOriginKind` gains `'decision'`. `PrepareChangePage` reads `?decision=<objectId>` and seeds a draft: title `Replace: <statement>`, current behavior = statement + why, constraints = assumptions with basis specified/inherited, open choices = the rest, evidence from spans and `implEvidence`, `originRef { kind: 'decision', id }`.
 
+For an active manual override, current behavior is explicitly labeled a user
+assertion and uses the user's details. The override reason explains the change;
+baseline assumptions become open review choices, not confirmed constraints for
+the new statement. Attached trace evidence is labeled with the saved baseline.
+
 ### 11.4 Challenge
 `challenge.ts` wraps the Assisted `challenge_explanation` pipeline with the decision's why + assumptions as the explanation and its evidence paths as context. Result → `recordUnderstandingEvent({ op: 'contradicted' | 'supported', origin: 'ai', reviewState: 'pending' })`. If `AssistedContext` cannot host it, add `challengeDecision` to `AssistedAction` with the same firewall.
+
+When a manual override is active, the challenge packet distinguishes the manual
+statement/reason from its saved baseline and historical rationale. Source and
+code evidence do not automatically verify the override. The result remains a
+pending proposal under the same disclosure and review rules.
 
 ---
 

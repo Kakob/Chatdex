@@ -97,6 +97,35 @@ export interface ProjectAssociation {
  */
 export type UnderstandingStatus = 'current' | 'superseded' | 'resolved';
 
+/** Wording and lifecycle captured before/after a deliberate human override. */
+export interface UnderstandingSnapshot {
+  title: string;
+  body?: string;
+  status: UnderstandingStatus;
+  reviewState: ReviewState;
+}
+
+/**
+ * A human-authored effective value, held until explicitly cleared. The first
+ * baseline is retained across edits. ISO timestamps survive encrypted sync
+ * without changing the serializer's existing Date contract.
+ */
+export interface UnderstandingOverride {
+  id: string;
+  baseline: UnderstandingSnapshot;
+  reason: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UnderstandingOverrideChange {
+  overrideId: string;
+  action: 'set' | 'updated' | 'cleared';
+  reason: string;
+  before: UnderstandingSnapshot;
+  after: UnderstandingSnapshot;
+}
+
 /** One synthesized unit of understanding (PRD §7). */
 export interface UnderstandingObject {
   id: string;
@@ -117,6 +146,8 @@ export interface UnderstandingObject {
    * confidence here rather than overloading `type` or `body`.
    */
   meta?: Record<string, string | number | boolean>;
+  /** Normal fields hold the effective values; this preserves their provenance and reset target. */
+  manualOverride?: UnderstandingOverride;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -168,6 +199,8 @@ export interface UnderstandingEvent {
    * the revision replaces, so history never loses the earlier text.
    */
   revision?: UnderstandingRevision;
+  /** User-only audit snapshot; never accepted from an AI extraction payload. */
+  manualOverrideChange?: UnderstandingOverrideChange;
 }
 
 export interface UnderstandingRevision {

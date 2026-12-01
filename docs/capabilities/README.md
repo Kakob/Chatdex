@@ -42,6 +42,7 @@ Ordered by build sequence, not by age.
 | [flow-map](./flow-map/) | Draft spec (2026-09-07), no code | Approve the spec's §21 decisions D1–D10, then FM-0 |
 | [repository-integration](./repository-integration/SPEC.md) | Existing shared behavior documented; read-only | Branch Binding acceptance checks in its change plan; future refresh/write work in roadmap |
 | [activity-tracker](./activity-tracker/) | Chrome extension — in progress | — |
+| [app-overrides](./app-overrides/SPEC.md) | Manual understanding overrides and cooperative runtime controls implemented | [Verification](../changes/app-overrides/PLAN.md) |
 
 ---
 

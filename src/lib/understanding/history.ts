@@ -71,7 +71,9 @@ export function assembleObjectHistory(
     .filter((e) => e.objectId === objectId)
     .sort(byTimeline)
     .map((event) => {
-      const statusAfter = applied(event) ? OP_STATUS[event.op] : undefined;
+      const statusAfter = applied(event)
+        ? event.manualOverrideChange?.after.status ?? OP_STATUS[event.op]
+        : undefined;
       const replacement = event.supersededByObjectId
         ? objectById.get(event.supersededByObjectId)
         : undefined;
