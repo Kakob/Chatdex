@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
-import { FolderKanban, GitCompare, History, Lightbulb, PencilRuler, Scale } from 'lucide-react';
+import { Radar, FolderKanban, GitCompare, History, Lightbulb, PencilRuler, Scale } from 'lucide-react';
 import { getUnderstandingProject, getAssociationsForProject } from '../../lib/db/understanding';
 import { countPendingForProject } from '../../lib/understanding/pendingReviews';
 import { landscapeHref } from '../../lib/landscape/route';
@@ -12,6 +12,7 @@ const WORKFLOW_TABS = [
   { segment: 'understanding', label: 'Current Understanding', icon: Lightbulb },
   { segment: 'intents', label: 'Intent Trace', icon: GitCompare },
   { segment: 'decisions', label: 'Decisions', icon: Scale },
+  { segment: 'watch', label: 'Engineering Watch', icon: Radar },
   { segment: 'prepare', label: 'Prepare Change', icon: PencilRuler },
 ] as const;
 

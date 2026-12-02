@@ -1,3 +1,4 @@
+import { EngineeringWatchPage } from './features/engineeringWatch/EngineeringWatchPage';
 import { ResearchShelfPage } from './pages/ResearchShelfPage';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { useSyncLifecycle } from './hooks';
@@ -75,6 +76,7 @@ export function App() {
             <Route path="decisions" element={<DecisionsPage />} />
             <Route path="decisions/compare" element={<DecisionComparePage />} />
             <Route path="decisions/:objectId" element={<DecisionDetailPage />} />
+            <Route path="watch" element={<EngineeringWatchPage />} />
             <Route path="prepare" element={<PrepareChangePage />} />
           </Route>
           <Route path="import" element={<ImportPage />} />
